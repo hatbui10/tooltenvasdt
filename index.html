@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bộ Lọc Dữ Liệu sv-dh26</title>
+    
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    
+    <style>
+        :root {
+            --bg-color: #121212;
+            --container-bg: #1e1e1e;
+            --text-color: #e0e0e0;
+            --accent-color: #2ecc71;
+            --border-color: #333333;
+            --input-bg: #2a2a2a;
+            --btn-hover: #27ae60;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 1000px;
+            background: var(--container-bg);
+            padding: 25px;
+            border-radius: 8px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+        }
+
+        h2 {
+            text-align: center;
+            color: var(--accent-color);
+            margin-top: 0;
+        }
+
+        .upload-section {
+            background: #252525;
+            border: 2px dashed var(--border-color);
+            padding: 30px;
+            text-align: center;
+            border-radius: 6px;
+            margin-bottom: 20px;
+        }
+
+        .file-input-label {
+            background-color: var(--accent-color);
+            color: #121212;
+            padding: 12px 25px;
+            font-weight: bold;
+            border-radius: 4px;
+            cursor: pointer;
+            display: inline-block;
+            margin-top: 10px;
+        }
+
+        .file-input-label:hover {
+            background-color: var(--btn-hover);
+        }
+
+        input[type="file"] {
+            display: none;
+        }
+
+        .progress-container {
+            width: 100%;
+            background-color: #2a2a2a;
+            border-radius: 20px;
+            margin: 20px 0;
+            display: none;
+            overflow: hidden;
+        }
+
+        .progress-bar {
+            width: 0%;
+            height: 24px;
+            background-color: var(--accent-color);
+            text-align: center;
+            line-height: 24px;
+            color: #000;
+            font-weight: bold;
+            font-size: 13px;
+            transition: width 0.1s ease;
+        }
+
+        .output-box {
+            display: flex;
+            flex-direction: column;
+            margin-top: 15px;
+        }
+
+        label {
+            font-weight: bold;
+            margin-bottom: 8px;
+            color: var(--accent-color);
+        }
+
+        textarea {
+            width: 100%;
+            height: 420px;
+            background-color: var(--input-bg);
+            color: var(--text-color);
+            border: 1px solid var(--border-color);
+            border-radius: 4px;
+            padding: 12px;
+            box-sizing: border-box;
+            font-family: monospace;
+            font-size: 13px;
+            line-height: 1.5;
+        }
+
+        .status {
+            margin-top: 15px;
+            font-size: 15px;
+            text-align: center;
+            line-height: 1.5;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>BỘ LỌC TÊN & SĐT (SHEET SV ĐẾN DH26)</h2>
+    
+    <div class="upload-section">
+        <p style="margin: 0 0 10px 0;">Chỉ trích xuất Cột B (Tên) và Cột P (SĐT) từ nhóm sheet chỉ định</p>
+        <label for="excelFile" class="file-input-label">Chọn tệp danh sách Excel</label>
+        <input type="file" id="excelFile" accept=".xlsx, .xls" onchange="startProcessing(this)">
+        <div id="fileNameDisplay" style="margin-top: 10px; color: #aaa; font-style: italic;">Chưa chọn tệp nào</div>
+    </div>
+
+    <div class="progress-container" id="progressContainer">
+        <div class="progress-bar" id="progressBar">0%</div>
+    </div>
+
+    <div class="output-box">
+        <label for="outputData">Kết quả trích xuất (Cột B [Tab] Cột P):</label>
+        <textarea id="outputData" placeholder="Kết quả sau lọc sẽ xuất hiện ở đây..." readonly></textarea>
+    </div>
+
+    <div id="statusMessage" class="status"></div>
+</div>
+
+<script>
+// Danh sách các sheet cần lọc chính xác theo thứ tự yêu cầu của bạn
+const targetSheets = ["SV", "12", "11", "10", "9", "8", "7", "6", "5", "4", "3", "2", "DH25", "DH26"];
+
+function startProcessing(input) {
+    const file = input.files[0];
+    if (!file) return;
+
+    document.getElementById('fileNameDisplay').innerText = `Tệp đang lọc: ${file.name}`;
+    document.getElementById('outputData').value = "";
+    document.getElementById('statusMessage').innerHTML = "Đang phân tích cấu trúc các sheet...";
+    
+    const progressContainer = document.getElementById('progressContainer');
+    const progressBar = document.getElementById('progressBar');
+    progressContainer.style.display = 'block';
+    progressBar.style.width = '0%';
+    progressBar.innerText = '0%';
+
+    const reader = new FileReader();
+
+    reader.onload = function(e) {
+        try {
+            const data = new Uint8Array(e.target.result);
+            const workbook = XLSX.read(data, { type: 'array' });
+            
+            // Tìm các sheet thực tế có tồn tại trong file dựa trên danh sách mục tiêu
+            const validSheetsInFile = workbook.SheetNames.filter(name => targetSheets.includes(name.trim()));
+            
+            if (validSheetsInFile.length === 0) {
+                document.getElementById('statusMessage').style.color = "#ff4757";
+                document.getElementById('statusMessage').innerText = "Không tìm thấy bất kỳ sheet nào phù hợp (từ SV đến DH26) trong file này.";
+                progressContainer.style.display = 'none';
+                return;
+            }
+
+            processTargetSheets(workbook, validSheetsInFile);
+        } catch (error) {
+            console.error(error);
+            document.getElementById('statusMessage').style.color = "#ff4757";
+            document.getElementById('statusMessage').innerText = "Đã xảy ra lỗi khi đọc dữ liệu tệp.";
+            progressContainer.style.display = 'none';
+        }
+    };
+
+    reader.readAsArrayBuffer(file);
+}
+
+function processTargetSheets(workbook, sheetsToProcess) {
+    const totalSheets = sheetsToProcess.length;
+    let currentIdx = 0;
+    let finalResults = [];
+
+    const progressBar = document.getElementById('progressBar');
+    const statusMsg = document.getElementById('statusMessage');
+    const outputTextarea = document.getElementById('outputData');
+
+    function parseNext() {
+        if (currentIdx >= totalSheets) {
+            // == HOÀN THÀNH ==
+            progressBar.style.width = '100%';
+            progressBar.innerText = '100% Hoàn thành';
+            
+            if (finalResults.length > 0) {
+                outputTextarea.value = finalResults.join('\n');
+                statusMsg.style.color = "var(--accent-color)";
+                statusMsg.innerHTML = `✓ Thành công! Đã lọc xong <strong>${totalSheets}</strong> sheet cần thiết.<br>Trích xuất được <strong>${finalResults.length}</strong> học viên hợp lệ.`;
+            } else {
+                statusMsg.style.color = "#ff4757";
+                statusMsg.innerText = "Tìm thấy các sheet nhưng không trích xuất được dữ liệu Tên và SĐT nào hợp lệ.";
+            }
+            return;
+        }
+
+        const sheetName = sheetsToProcess[currentIdx];
+        statusMsg.style.color = "#aaa";
+        statusMsg.innerText = `Đang xử lý dữ liệu sheet (${currentIdx + 1}/${totalSheets}): "${sheetName}"...`;
+
+        // Cập nhật % tiến độ dựa trên số lượng sheet đích
+        let percent = Math.round((currentIdx / totalSheets) * 100);
+        progressBar.style.width = percent + '%';
+        progressBar.innerText = percent + '%';
+
+        const sheet = workbook.Sheets[sheetName];
+        // Đọc dạng mảng thô (header: 1) để cố định vị trí các cột đúng theo ký tự chữ cái Excel
+        const rows = XLSX.utils.sheet_to_json(sheet, { header: 1 });
+
+        if (rows.length > 0) {
+            // Cột B tương ứng chỉ số mảng là 1 (A=0, B=1)
+            // Cột P tương ứng chỉ số mảng là 15 (A=0, ..., O=14, P=15)
+            const colBIndex = 1; 
+            const colPIndex = 15;
+
+            rows.forEach((row, rowIndex) => {
+                if (!row) return;
+
+                // Lấy dữ liệu thô tại cột B và cột P
+                let cellB = row[colBIndex] ? row[colBIndex].toString().trim() : "";
+                let cellP = row[colPIndex] ? row[colPIndex].toString().trim() : "";
+
+                // Loại bỏ các dòng tiêu đề chung ở những hàng đầu tiên của bảng điểm danh
+                if (cellB === "" || cellB.toLowerCase() === "tên học sinh" || cellB.toLowerCase() === "tên hs" || cellB.toLowerCase() === "họ và tên") {
+                    return;
+                }
+
+                // Làm sạch số điện thoại (chỉ lấy các chữ số)
+                let cleanPhone = cellP.replace(/[^0-9]/g, "");
+
+                // Điều kiện lọc hàng dữ liệu học viên thật sự:
+                // - Cột B (Tên) không để trống và không phải là số định danh thuần túy
+                // - Cột P (SĐT) sau khi lọc sạch phải có độ dài từ 9 đến 11 số
+                if (cellB && !/^\d+$/.test(cellB) && cleanPhone.length >= 9 && cleanPhone.length <= 11) {
+                    finalResults.push(`${cellB}\t${cleanPhone}`);
+                }
+            });
+        }
+
+        currentIdx++;
+        // Gọi bất đồng bộ ngắn để trình duyệt cập nhật % giao diện mượt mà
+        setTimeout(parseNext, 50);
+    }
+
+    parseNext();
+}
+</script>
+
+</body>
+</html>
